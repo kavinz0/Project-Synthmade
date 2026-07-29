@@ -1,0 +1,419 @@
+/* ============================================================================
+   Hand Synth — minimal "instrument" UI. Dark, glassy, single accent. The chrome
+   recedes so the webcam + hand visuals stay the focus. All state changes animate
+   (150–260ms) rather than snap. UI is a plain HTML/CSS overlay above the canvas.
+   ========================================================================== */
+:root {
+  --bg: #0a0b0f;                          /* near-black charcoal */
+  --fg: #e9ecf4;
+  --fg-dim: rgba(233, 236, 244, 0.55);
+  --fg-faint: rgba(233, 236, 244, 0.32);
+
+  --accent: #7cf5d0;                       /* single accent, used sparingly */
+  --accent-ink: #06110d;                   /* text on top of accent */
+  --accent-dim: rgba(124, 245, 208, 0.16);
+
+  /* warm/cool hand color-coding — the only non-accent hues, used only as thin
+     identity borders on the per-hand controls */
+  --hand-left: #7cf5d0;
+  --hand-right: #ffb27c;
+
+  --glass: rgba(17, 19, 26, 0.55);
+  --glass-strong: rgba(17, 19, 26, 0.7);
+  --hair: rgba(255, 255, 255, 0.09);
+  --hair-soft: rgba(255, 255, 255, 0.055);
+
+  --r-lg: 16px;
+  --r-md: 10px;
+  --r-sm: 8px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur: 190ms;
+
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.01em;
+}
+
+#app { position: fixed; inset: 0; }
+
+/* ---- Canvas + webcam layers ------------------------------------------------ */
+#stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 2;
+}
+/* Prismatic WebGL fill sits between the webcam and the crisp 2D geometry, so
+   the iridescent polygon interior shows through but spokes/outline/rings from
+   #stage stay sharp on top. .prism-layer is the shared base (also used by the
+   landing hero's own instance); #prism pins the main-app layer's z-index. */
+.prism-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+#prism { z-index: 1; }
+#webcam {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  pointer-events: none;
+}
+
+/* generic show/hide helper */
+.hidden { display: none !important; }
+
+/* ---- Mode-change sweep ----------------------------------------------------- */
+.mode-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    100deg,
+    transparent 34%,
+    var(--accent-dim) 50%,
+    transparent 66%
+  );
+  background-size: 240% 100%;
+}
+.mode-flash.play { animation: sweep 520ms var(--ease); }
+@keyframes sweep {
+  0%   { opacity: 0;   background-position: 130% 0; }
+  22%  { opacity: 1; }
+  100% { opacity: 0;   background-position: -30% 0; }
+}
+
+/* ---- Status + hint --------------------------------------------------------- */
+.status {
+  position: absolute;
+  top: 14px;
+  left: 16px;
+  z-index: 4;
+  max-width: 60vw;
+  padding: 5px 11px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--fg-dim);
+  background: rgba(10, 12, 18, 0.42);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid var(--hair-soft);
+  border-radius: var(--r-sm);
+  transition: opacity var(--dur) var(--ease);
+}
+
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: 92px;
+  transform: translateX(-50%);
+  z-index: 4;
+  text-align: center;
+  font-size: 13px;
+  color: var(--fg-dim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 700ms var(--ease);
+}
+.hint b { color: var(--fg); font-weight: 600; }
+.hint.show { opacity: 0.85; }
+.hint.faded { opacity: 0; }
+
+/* ---- Floating control bar -------------------------------------------------- */
+.panel {
+  position: absolute;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 14px;
+  max-width: calc(100vw - 28px);
+  padding: 9px 12px;
+  background: var(--glass);
+  backdrop-filter: blur(20px) saturate(1.25);
+  -webkit-backdrop-filter: blur(20px) saturate(1.25);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-lg);
+  box-shadow: 0 10px 44px rgba(0, 0, 0, 0.5);
+  font-size: 12px;
+  transition: opacity var(--dur) var(--ease), transform 260ms var(--ease);
+}
+/* auto-hidden idle state: fade + slip down, stop catching clicks */
+.panel.idle {
+  opacity: 0;
+  transform: translateX(-50%) translateY(16px);
+  pointer-events: none;
+}
+
+.group { display: flex; align-items: center; gap: 12px; }
+.group-divider {
+  width: 1px;
+  align-self: stretch;
+  margin: 3px 0;
+  background: var(--hair);
+}
+
+/* ---- Fields (label + control) --------------------------------------------- */
+.field { display: flex; align-items: center; gap: 7px; }
+.field-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--fg-faint);
+  user-select: none;
+}
+
+/* ---- Selects + buttons (shared base) -------------------------------------- */
+select,
+.btn {
+  font: inherit;
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-md);
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease),
+    transform 110ms var(--ease);
+}
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 26px;
+  background-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="6" viewBox="0 0 10 6" fill="none"><path d="M1 1l4 4 4-4" stroke="%23e9ecf4" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>');
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+select:hover,
+.btn:hover { background: rgba(255, 255, 255, 0.11); border-color: rgba(255, 255, 255, 0.16); }
+select:focus-visible,
+.btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent-dim); }
+.btn:active { transform: scale(0.96); }
+.btn.on {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+  box-shadow: 0 0 16px rgba(124, 245, 208, 0.28);
+}
+
+/* brief pulse when an instrument selection changes */
+select.pulse { animation: pulse 280ms var(--ease); }
+@keyframes pulse {
+  0%   { transform: scale(1); box-shadow: 0 0 0 0 var(--accent-dim); }
+  45%  { transform: scale(1.05); box-shadow: 0 0 0 3px var(--accent-dim); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 transparent; }
+}
+
+/* ---- Segmented mode control ----------------------------------------------- */
+.seg {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 3px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hair);
+  border-radius: 11px;
+}
+.seg-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: calc(50% - 3px);
+  height: calc(100% - 6px);
+  background: var(--accent);
+  border-radius: 8px;
+  box-shadow: 0 0 16px rgba(124, 245, 208, 0.3);
+  transition: transform 240ms var(--ease);
+  z-index: 0;
+}
+.seg[data-mode="orchestral"] .seg-thumb { transform: translateX(100%); }
+.seg-btn {
+  position: relative;
+  z-index: 1;
+  font: inherit;
+  padding: 5px 15px;
+  border: none;
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+  border-radius: 8px;
+  white-space: nowrap;
+  transition: color var(--dur) var(--ease);
+}
+.seg-btn.on { color: var(--accent-ink); font-weight: 600; }
+
+/* ---- Per-mode control sets ------------------------------------------------ */
+.ctl-set { display: flex; align-items: center; gap: 12px; }
+.ctl-set:not(.hidden) { animation: fade-in 220ms var(--ease); }
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* per-hand identity: a thin colored edge on the control */
+.hand-sel { padding-left: 9px; border-left: 2px solid var(--hand); }
+#sel-left-wrap  { --hand: var(--hand-left); }
+#sel-right-wrap { --hand: var(--hand-right); }
+
+/* orchestral ensemble chips */
+.ens-label {
+  padding: 5px 10px 5px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--fg);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hair-soft);
+  border-left: 2px solid var(--hand);
+  border-radius: var(--r-sm);
+}
+#ens-left-wrap  { --hand: var(--hand-right); } /* Low ensemble = warm */
+#ens-right-wrap { --hand: #ffd27c; }           /* High ensemble */
+
+/* harmony toggle */
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--fg-dim);
+  user-select: none;
+}
+.toggle input { accent-color: var(--accent); cursor: pointer; }
+
+/* ---- Range (volume) ------------------------------------------------------- */
+input[type="range"] {
+  width: 84px;
+  height: 3px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(124, 245, 208, 0.4);
+  transition: transform 110ms var(--ease);
+}
+input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.18); }
+input[type="range"]::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* ---- Persistent panel handle (visible while panel is idle) ---------------- */
+.panel-toggle {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%) translateY(6px);
+  z-index: 4;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 7px 12px;
+  background: var(--glass-strong);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.panel-toggle span {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--fg-dim);
+  transition: background var(--dur) var(--ease);
+}
+body.panel-idle .panel-toggle {
+  opacity: 0.85;
+  transform: translateX(-50%) translateY(0);
+  pointer-events: auto;
+}
+.panel-toggle:hover { opacity: 1; }
+.panel-toggle:hover span { background: var(--accent); }
+
+/* ---- Start button ---------------------------------------------------------- */
+.start {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  padding: 15px 40px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 10px 44px rgba(124, 245, 208, 0.34);
+  transition: transform 150ms var(--ease), opacity 300ms var(--ease),
+    box-shadow 200ms var(--ease);
+}
+.start:hover {
+  transform: translate(-50%, -50%) scale(1.045);
+  box-shadow: 0 12px 54px rgba(124, 245, 208, 0.5);
+}
+.start.hidden { display: block !important; opacity: 0; pointer-events: none; transform: translate(-50%, -50%) scale(0.9); }
+
+/* ---- Diagnostic overlay (press D) ----------------------------------------- */
+#debug {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 7;
+  padding: 8px 10px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre;
+  color: #9effe0;
+  background: rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(124, 245, 208, 0.22);
+  border-radius: var(--r-sm);
+  pointer-events: none;
+}

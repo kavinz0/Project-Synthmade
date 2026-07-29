@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Project Synthmade</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="stage"></canvas>
+      <video id="webcam" autoplay playsinline muted></video>
+
+      <!-- Mode-change sweep: a quick light wipe on bigger context changes -->
+      <div id="mode-flash" class="mode-flash"></div>
+
+      <!-- Minimal status, top-left -->
+      <div id="status" class="status">Loading hand tracker…</div>
+
+      <!-- Onboarding hint: fades in on start, out after a few seconds -->
+      <div id="hint" class="hint">
+        Raise / lower a hand for <b>pitch</b> · pinch thumb + index for <b>filter</b>
+      </div>
+
+      <!-- Floating glass control bar -->
+      <div id="panel" class="panel hidden" aria-label="Controls">
+        <!-- Performance group: what you play -->
+        <div class="group">
+          <div id="mode-seg" class="seg" data-mode="instrument" role="group" aria-label="Performance mode">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button class="seg-btn on" data-mode="instrument">Instrument</button>
+            <button class="seg-btn" data-mode="orchestral">Orchestral</button>
+          </div>
+
+          <!-- swapped per-mode controls -->
+          <div id="inst-controls" class="ctl-set">
+            <label class="field hand-sel" id="sel-left-wrap">
+              <span class="field-label">Left</span>
+              <select id="inst-left"></select>
+            </label>
+            <label class="field hand-sel" id="sel-right-wrap">
+              <span class="field-label">Right</span>
+              <select id="inst-right"></select>
+            </label>
+          </div>
+
+          <div id="orch-controls" class="ctl-set hidden">
+            <span class="ens-label" id="ens-left-wrap">Low</span>
+            <span class="ens-label" id="ens-right-wrap">High</span>
+            <label class="toggle" id="harmony-wrap">
+              <input type="checkbox" id="harmony" />
+              <span>Harmony</span>
+            </label>
+          </div>
+
+          <label class="field">
+            <span class="field-label">Scale</span>
+            <select id="scale">
+              <option value="pentatonic">Pentatonic</option>
+              <option value="major">Major</option>
+              <option value="minor">Minor</option>
+              <option value="dorian">Dorian</option>
+              <option value="wholetone">Whole tone</option>
+            </select>
+          </label>
+          <label class="field">
+            <span class="field-label">Key</span>
+            <select id="key"></select>
+          </label>
+        </div>
+
+        <span class="group-divider" aria-hidden="true"></span>
+
+        <!-- Mix group: how loud -->
+        <div class="group">
+          <label class="field">
+            <span class="field-label">Vol</span>
+            <input id="vol" type="range" min="0" max="1" step="0.01" value="0.7" />
+          </label>
+          <button id="mute" class="btn">Mute</button>
+        </div>
+      </div>
+
+      <!-- Persistent handle to summon the panel while it's auto-hidden -->
+      <button id="panel-toggle" class="panel-toggle" aria-label="Show controls">
+        <span></span><span></span><span></span>
+      </button>
+
+      <div id="debug" class="hidden"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

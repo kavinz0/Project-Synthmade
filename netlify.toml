@@ -1,0 +1,11 @@
+# Netlify build config — Vite static site.
+# Connect this repo at app.netlify.com and it will use these settings automatically.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# SPA-style fallback: serve index.html for any unknown path.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

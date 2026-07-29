@@ -1,0 +1,255 @@
+/* Landing page — product intro that shares the main app's dark/minimal visual
+   language (same :root tokens from style.css) and animation timing. Layers:
+     .hero-viz   ambient prismatic background (real renderer, scripted hands)
+     .l-scrim    gradient wash for text legibility
+     .l-steps    step panels (hero -> mode select), one visible at a time
+     .l-dots     progress indicator */
+
+.landing {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: block;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  overflow: hidden;
+  opacity: 1;
+  transition: opacity 620ms var(--ease);
+}
+.landing.leaving { opacity: 0; }
+
+/* ---- Ambient hero background (reuses the app's prismatic renderer) --------- */
+.hero-viz {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  transition: opacity var(--dur) var(--ease), filter var(--dur) var(--ease);
+}
+.hero-viz canvas { opacity: 0.92; }
+/* On the denser mode-selection step, recede the ambient hands so the cards and
+   copy stay legible. */
+.landing[data-step="1"] .hero-viz { opacity: 0.4; filter: blur(2px); }
+/* the hero's own prism instance sits under its 2D stage canvas */
+#hero-prism { z-index: 0; }
+.hero-stage { z-index: 1; }
+
+.l-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 50% 40%, transparent 0%, rgba(10, 11, 15, 0.55) 70%, rgba(10, 11, 15, 0.86) 100%),
+    linear-gradient(to bottom, rgba(10, 11, 15, 0.35) 0%, transparent 22%, transparent 60%, rgba(10, 11, 15, 0.7) 100%);
+}
+
+/* ---- Step panels ----------------------------------------------------------- */
+.l-steps {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+}
+.l-step {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 6vh 6vw;
+  text-align: center;
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.l-step.active {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+/* a step that has been advanced past exits slightly upward */
+.l-step.past { transform: translateY(-14px); }
+
+/* ---- Hero (step 1) --------------------------------------------------------- */
+.l-eyebrow {
+  font-size: 12px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--accent);
+  opacity: 0.85;
+}
+.l-title {
+  margin: 0;
+  font-size: clamp(40px, 8vw, 92px);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 0.98;
+}
+.l-tag {
+  margin: 0;
+  max-width: 30ch;
+  font-size: clamp(15px, 2vw, 20px);
+  color: var(--fg-dim);
+  letter-spacing: 0.01em;
+}
+
+/* ---- Shared CTA button ----------------------------------------------------- */
+.l-cta {
+  margin-top: 10px;
+  appearance: none;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 14px 30px;
+  border-radius: 999px;
+  color: var(--accent-ink);
+  background: var(--accent);
+  box-shadow: 0 6px 30px -8px var(--accent), 0 1px 0 rgba(255, 255, 255, 0.2) inset;
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.l-cta:hover { transform: translateY(-2px); box-shadow: 0 10px 40px -8px var(--accent); }
+.l-cta:active { transform: translateY(0) scale(0.98); }
+
+.l-ghost {
+  appearance: none;
+  background: transparent;
+  border: 1px solid var(--hair);
+  color: var(--fg-dim);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 9px 18px;
+  border-radius: 999px;
+  transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.l-ghost:hover { color: var(--fg); border-color: var(--fg-faint); }
+
+/* ---- Mode selection (step 3) ---------------------------------------------- */
+.l-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+.l-head h2 {
+  margin: 0;
+  font-size: clamp(24px, 4vw, 38px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.l-head p { margin: 0; color: var(--fg-dim); font-size: 15px; }
+
+.l-cards {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 760px;
+}
+.l-card {
+  position: relative;
+  width: 260px;
+  max-width: 80vw;
+  color: var(--fg); /* buttons don't inherit color — set it so titles aren't black */
+  text-align: left;
+  padding: 22px 22px 20px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--hair);
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform 200ms var(--ease), border-color 200ms var(--ease), box-shadow 200ms var(--ease);
+}
+.l-card:hover,
+.l-card:focus-visible {
+  transform: translateY(-6px) scale(1.015);
+  border-color: color-mix(in oklab, var(--accent) 55%, var(--hair));
+  box-shadow: 0 18px 50px -20px rgba(0, 0, 0, 0.8);
+  outline: none;
+}
+.l-card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 18px 50px -18px var(--accent);
+}
+/* character preview strip at the top of each card */
+.l-card-preview {
+  height: 74px;
+  border-radius: 10px;
+  margin-bottom: 16px;
+  background-size: 200% 100%;
+  animation: previewShift 6s linear infinite;
+}
+.l-card[data-mode="instrument"] .l-card-preview {
+  background-image: linear-gradient(100deg, #10201c, var(--hand-left), #10203a, var(--hand-left));
+}
+.l-card[data-mode="orchestral"] .l-card-preview {
+  background-image: linear-gradient(100deg, #241606, var(--hand-right), #3a1f0a, #ffd27c);
+}
+@keyframes previewShift {
+  from { background-position: 0% 50%; }
+  to { background-position: -200% 50%; }
+}
+.l-card-name {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0 0 4px;
+}
+.l-card-desc { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--fg-dim); }
+.l-card-go {
+  margin-top: 14px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 200ms var(--ease), transform 200ms var(--ease);
+}
+.l-card:hover .l-card-go,
+.l-card.selected .l-card-go { opacity: 1; transform: translateX(0); }
+
+/* busy / loading state while the app boots after a pick */
+.landing.busy .l-card:not(.selected) { opacity: 0.4; pointer-events: none; }
+.landing.busy .l-cards { cursor: progress; }
+
+.l-status {
+  min-height: 18px;
+  font-size: 13px;
+  color: var(--fg-dim);
+}
+.l-status.error { color: #ff8f8f; }
+
+/* ---- Progress dots --------------------------------------------------------- */
+.l-dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 30px;
+  z-index: 4;
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.l-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg-faint);
+  opacity: 0.5;
+  transition: background var(--dur) var(--ease), opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+}
+.l-dot.active { background: var(--accent); opacity: 1; transform: scale(1.25); }
+
+@media (prefers-reduced-motion: reduce) {
+  .l-card-preview { animation: none; }
+  .landing, .l-step, .l-cta, .l-card { transition-duration: 1ms; }
+}
