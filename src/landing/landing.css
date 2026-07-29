@@ -28,8 +28,9 @@
 }
 .hero-viz canvas { opacity: 0.92; }
 /* On the denser mode-selection step, recede the ambient hands so the cards and
-   copy stay legible. */
-.landing[data-step="1"] .hero-viz { opacity: 0.4; filter: blur(2px); }
+   copy stay legible. (The tutorial step keeps the hero crisp — the demo hand
+   IS the content there.) */
+.landing[data-step="2"] .hero-viz { opacity: 0.4; filter: blur(2px); }
 /* the hero's own prism instance sits under its 2D stage canvas */
 #hero-prism { z-index: 0; }
 .hero-stage { z-index: 1; }
@@ -129,6 +130,73 @@
   transition: color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 .l-ghost:hover { color: var(--fg); border-color: var(--fg-faint); }
+
+/* ---- Gesture tutorial (step 2) -------------------------------------------- */
+/* Push heading to the top and the cards to the bottom so the centered demo hand
+   (drawn by the shared hero renderer) has the middle of the screen to itself. */
+.l-step--tutorial {
+  justify-content: space-between;
+  padding-top: 8vh;
+  padding-bottom: 12vh;
+  gap: 0;
+}
+.l-tut-spacer { flex: 1 1 auto; } /* reserves the middle band for the demo hand */
+.l-caption {
+  margin: 0 0 18px;
+  min-height: 22px;
+  max-width: 34ch;
+  font-size: clamp(14px, 1.8vw, 17px);
+  color: var(--fg);
+  opacity: 0.92;
+  transition: opacity var(--dur) var(--ease);
+}
+.l-gestures {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 720px;
+}
+.l-gesture {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 132px;
+  color: var(--fg);
+  text-align: left;
+  padding: 12px 16px;
+  border-radius: var(--r-lg);
+  border: 1px solid var(--hair);
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 200ms var(--ease), border-color 200ms var(--ease),
+    transform 200ms var(--ease), box-shadow 200ms var(--ease);
+}
+.l-gesture:hover { opacity: 0.85; transform: translateY(-2px); }
+/* the gesture currently playing on the demo hand */
+.l-gesture.on {
+  opacity: 1;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 12px 34px -18px var(--accent);
+}
+.l-gesture-name { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+.l-gesture-map {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.l-nav {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 22px;
+}
+.l-cta--sm { margin-top: 0; padding: 11px 22px; font-size: 14px; }
 
 /* ---- Mode selection (step 3) ---------------------------------------------- */
 .l-head {

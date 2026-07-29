@@ -30,6 +30,70 @@ const MODES = [
   },
 ];
 
+// Gesture tutorial (STEP 2). Each entry both labels a card and scripts a scene
+// for the shared hero renderer via `build(gt)` — returning the length-2 hand
+// state array (an inactive placeholder fills the unused channel). `gt` is the
+// seconds elapsed since this gesture became active, so each scene loops on its
+// own clock. All motion is centered so the demo hand sits above the cards.
+const OFF = { active: 0 }; // inactive channel placeholder
+const oscN = (t, f, p = 0) => 0.5 + 0.5 * Math.sin(t * f + p); // 0..1
+const GESTURES = [
+  {
+    name: "Raise & lower",
+    maps: "Pitch",
+    caption: "Raise or lower a hand to move up and down the scale.",
+    build: (gt) => {
+      const cy = 0.44 - 0.2 * Math.sin(gt * 1.3);
+      const A = mockHand({
+        handedness: "Right", cx: 0.5, cy,
+        openness: 0.72, pinch: 0.05,
+        velocity: 0.2 + 0.35 * Math.abs(Math.cos(gt * 1.3)),
+        scale: 1.5,
+      });
+      return [A, OFF];
+    },
+  },
+  {
+    name: "Pinch",
+    maps: "Filter",
+    caption: "Pinch thumb and index together to sweep the filter open and shut.",
+    build: (gt) => {
+      const A = mockHand({
+        handedness: "Right", cx: 0.5, cy: 0.44,
+        openness: 0.55, pinch: oscN(gt, 1.7),
+        velocity: 0.1, scale: 1.5,
+      });
+      return [A, OFF];
+    },
+  },
+  {
+    name: "Open & fist",
+    maps: "Timbre",
+    caption: "Splay your fingers or close a fist to morph the tone's character.",
+    build: (gt) => {
+      const A = mockHand({
+        handedness: "Right", cx: 0.5, cy: 0.44,
+        openness: oscN(gt, 1.15), pinch: 0.05,
+        velocity: 0.12, scale: 1.5,
+      });
+      return [A, OFF];
+    },
+  },
+  {
+    name: "Two hands",
+    maps: "Connect",
+    caption: "Bring both hands close — they link and blend into one shared field.",
+    build: (gt) => {
+      const spread = 0.07 + 0.13 * oscN(gt, 0.9);
+      const common = { cy: 0.44, openness: 0.7, pinch: 0.08, velocity: 0.12, scale: 1.3 };
+      const L = mockHand({ handedness: "Left", cx: 0.5 - spread, ...common });
+      const R = mockHand({ handedness: "Right", cx: 0.5 + spread, ...common });
+      return [L, R];
+    },
+  },
+];
+const GESTURE_SECS = 4.2; // dwell time before auto-advancing to the next gesture
+
 export function createLanding({ onSelectMode }) {
   const root = document.createElement("div");
   root.className = "landing";
@@ -45,7 +109,29 @@ export function createLanding({ onSelectMode }) {
         <button class="l-cta" data-action="start">Get Started</button>
       </section>
 
-      <section class="l-step" data-step="1">
+      <section class="l-step l-step--tutorial" data-step="1">
+        <div class="l-head">
+          <h2>How to play</h2>
+          <p>Four gestures shape the sound. Watch each one on the hand above.</p>
+        </div>
+        <div class="l-tut-spacer"></div>
+        <p class="l-caption" data-role="caption"></p>
+        <div class="l-gestures">
+          ${GESTURES.map(
+            (g, i) => `
+            <button class="l-gesture" data-gesture="${i}" aria-label="${g.name}">
+              <span class="l-gesture-name">${g.name}</span>
+              <span class="l-gesture-map">${g.maps}</span>
+            </button>`
+          ).join("")}
+        </div>
+        <div class="l-nav">
+          <button class="l-ghost" data-action="tut-back">← Back</button>
+          <button class="l-cta l-cta--sm" data-action="tut-next">Continue →</button>
+        </div>
+      </section>
+
+      <section class="l-step" data-step="2">
         <div class="l-head">
           <h2>Choose your mode</h2>
           <p>Pick how you want to play. You can change instruments and settings once you're in.</p>
@@ -62,11 +148,12 @@ export function createLanding({ onSelectMode }) {
           ).join("")}
         </div>
         <div class="l-status" data-role="status"></div>
-        <button class="l-ghost" data-action="back">← Back</button>
+        <button class="l-ghost" data-action="modes-back">← Back</button>
       </section>
     </div>
 
     <div class="l-dots">
+      <span class="l-dot"></span>
       <span class="l-dot"></span>
       <span class="l-dot"></span>
     </div>
@@ -89,14 +176,18 @@ export function createLanding({ onSelectMode }) {
   let running = true;
   const t0 = performance.now();
 
+  // Which choreography the shared renderer plays:
+  //   "ambient"  — two hands framing the hero/mode copy (steps 0 & 2)
+  //   "tutorial" — one big centered hand performing the highlighted gesture (step 1)
+  let heroPhase = "ambient";
+  let gIndex = 0;                 // active tutorial gesture
+  let gStart = performance.now(); // when it became active (per-gesture clock)
+
   const osc = (t, freq, phase = 0) => 0.5 + 0.5 * Math.sin(t * freq + phase);
-  function heroLoop() {
-    if (!running) return;
-    const t = (performance.now() - t0) / 1000;
-    // two hands drifting gently, breathing open/closed, occasionally pinching —
-    // an idle "performance" that shows the app's look in motion
-    // kept toward the lower third and outer edges so the hands frame the
-    // centered copy rather than drifting across it
+
+  // The idle "performance" for the hero + mode steps: two hands drifting gently
+  // toward the lower/outer edges so they frame rather than cross the copy.
+  const ambientHands = (t) => {
     const left = mockHand({
       handedness: "Left",
       cx: 0.2 + Math.sin(t * 0.5) * 0.04,
@@ -115,10 +206,38 @@ export function createLanding({ onSelectMode }) {
       velocity: 0.15 + 0.25 * Math.abs(Math.cos(t * 0.52)),
       scale: 1.05,
     });
-    heroVisuals.update([left, right]);
+    return [left, right];
+  };
+
+  function heroLoop() {
+    if (!running) return;
+    const now = performance.now();
+    let states;
+    if (heroPhase === "tutorial") {
+      // auto-advance through the gestures, keeping the cards + caption in sync
+      if ((now - gStart) / 1000 > GESTURE_SECS) {
+        setGesture((gIndex + 1) % GESTURES.length);
+      }
+      states = GESTURES[gIndex].build((now - gStart) / 1000);
+    } else {
+      states = ambientHands((now - t0) / 1000);
+    }
+    heroVisuals.update(states);
     rafId = requestAnimationFrame(heroLoop);
   }
   heroLoop();
+
+  // ---- Tutorial card / caption sync -----------------------------------------
+  const gestureEls = [...root.querySelectorAll("[data-gesture]")];
+  const captionEl = root.querySelector('[data-role="caption"]');
+  function setGesture(i) {
+    gIndex = i;
+    gStart = performance.now();
+    gestureEls.forEach((el, k) => el.classList.toggle("on", k === i));
+    if (captionEl) captionEl.textContent = GESTURES[i].caption;
+  }
+  gestureEls.forEach((el, k) => el.addEventListener("click", () => setGesture(k)));
+  setGesture(0);
 
   // ---- Step navigation ------------------------------------------------------
   const steps = [...root.querySelectorAll(".l-step")];
@@ -133,11 +252,22 @@ export function createLanding({ onSelectMode }) {
       s.classList.toggle("past", k < stepIndex);
     });
     dots.forEach((d, k) => d.classList.toggle("active", k === stepIndex));
+    // step 1 is the gesture tutorial — run the demo choreography there, and
+    // restart it from the first gesture each time the step is entered.
+    if (stepIndex === 1) {
+      heroPhase = "tutorial";
+      setGesture(0);
+    } else {
+      heroPhase = "ambient";
+    }
   }
-  goto(0);
 
   root.querySelector('[data-action="start"]').addEventListener("click", () => goto(1));
-  root.querySelector('[data-action="back"]').addEventListener("click", () => goto(0));
+  root.querySelector('[data-action="tut-back"]').addEventListener("click", () => goto(0));
+  root.querySelector('[data-action="tut-next"]').addEventListener("click", () => goto(2));
+  root.querySelector('[data-action="modes-back"]').addEventListener("click", () => goto(1));
+
+  goto(0);
 
   const statusEl = root.querySelector('[data-role="status"]');
   const setStatus = (msg, isError = false) => {
